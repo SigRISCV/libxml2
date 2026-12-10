@@ -973,6 +973,43 @@ xmlXPathFreeCompExpr(xmlXPathCompExprPtr comp)
  *
  * Returns -1 in case of failure, the index otherwise
  */
+
+static xmlNodePtr *
+xmlXPathReallocNodeTab(xmlNodePtr *old, int oldn, int newn) {
+    xmlNodePtr *n = (xmlNodePtr *) xmlMalloc((size_t) newn * sizeof(xmlNodePtr));
+    if (n == NULL) return NULL;
+    if (old != NULL) {
+        int lim = oldn < newn ? oldn : newn;
+        for (int i = 0; i < lim; i++) n[i] = old[i];
+        xmlFree(old);
+    }
+    return n;
+}
+
+static xmlXPathObjectPtr *
+xmlXPathReallocObjTab(xmlXPathObjectPtr *old, int oldn, int newn) {
+    xmlXPathObjectPtr *n = (xmlXPathObjectPtr *) xmlMalloc((size_t) newn * sizeof(xmlXPathObjectPtr));
+    if (n == NULL) return NULL;
+    if (old != NULL) {
+        int lim = oldn < newn ? oldn : newn;
+        for (int i = 0; i < lim; i++) n[i] = old[i];
+        xmlFree(old);
+    }
+    return n;
+}
+
+static xmlXPathStepOp *
+xmlXPathReallocStepOps(xmlXPathStepOp *old, int oldn, int newn) {
+    xmlXPathStepOp *n = (xmlXPathStepOp *) xmlMalloc((size_t) newn * sizeof(xmlXPathStepOp));
+    if (n == NULL) return NULL;
+    if (old != NULL) {
+        int lim = oldn < newn ? oldn : newn;
+        for (int i = 0; i < lim; i++) n[i] = old[i];
+        xmlFree(old);
+    }
+    return n;
+}
+
 static int
 xmlXPathCompExprAdd(xmlXPathParserContextPtr ctxt, int ch1, int ch2,
    xmlXPathOp op, int value,
@@ -986,8 +1023,7 @@ xmlXPathCompExprAdd(xmlXPathParserContextPtr ctxt, int ch1, int ch2,
 	    return(-1);
         }
 	comp->maxStep *= 2;
-	real = (xmlXPathStepOp *) xmlRealloc(comp->steps,
-		                      comp->maxStep * sizeof(xmlXPathStepOp));
+	real = xmlXPathReallocStepOps(comp->steps, comp->nbStep, comp->maxStep);
 	if (real == NULL) {
 	    comp->maxStep /= 2;
 	    xmlXPathPErrMemory(ctxt);
@@ -2092,9 +2128,8 @@ valuePush(xmlXPathParserContextPtr ctxt, xmlXPathObjectPtr value)
             xmlXPathFreeObject(value);
             return (-1);
         }
-        tmp = (xmlXPathObjectPtr *) xmlRealloc(ctxt->valueTab,
-                                             2 * ctxt->valueMax *
-                                             sizeof(ctxt->valueTab[0]));
+        tmp = xmlXPathReallocObjTab(ctxt->valueTab, ctxt->valueNr,
+                                    2 * ctxt->valueMax);
         if (tmp == NULL) {
             xmlXPathPErrMemory(ctxt);
             xmlXPathFreeObject(value);
@@ -2883,8 +2918,7 @@ xmlXPathNodeSetAddNs(xmlNodeSetPtr cur, xmlNodePtr node, xmlNsPtr ns) {
 
         if (cur->nodeMax >= XPATH_MAX_NODESET_LENGTH)
             return(-1);
-	temp = (xmlNodePtr *) xmlRealloc(cur->nodeTab, cur->nodeMax * 2 *
-				      sizeof(xmlNodePtr));
+	temp = xmlXPathReallocNodeTab(cur->nodeTab, cur->nodeNr, cur->nodeMax * 2);
 	if (temp == NULL)
 	    return(-1);
         cur->nodeMax *= 2;
@@ -2935,8 +2969,7 @@ xmlXPathNodeSetAdd(xmlNodeSetPtr cur, xmlNodePtr val) {
 
         if (cur->nodeMax >= XPATH_MAX_NODESET_LENGTH)
             return(-1);
-	temp = (xmlNodePtr *) xmlRealloc(cur->nodeTab, cur->nodeMax * 2 *
-				      sizeof(xmlNodePtr));
+	temp = xmlXPathReallocNodeTab(cur->nodeTab, cur->nodeNr, cur->nodeMax * 2);
 	if (temp == NULL)
 	    return(-1);
         cur->nodeMax *= 2;
@@ -2985,8 +3018,7 @@ xmlXPathNodeSetAddUnique(xmlNodeSetPtr cur, xmlNodePtr val) {
 
         if (cur->nodeMax >= XPATH_MAX_NODESET_LENGTH)
             return(-1);
-	temp = (xmlNodePtr *) xmlRealloc(cur->nodeTab, cur->nodeMax * 2 *
-				      sizeof(xmlNodePtr));
+	temp = xmlXPathReallocNodeTab(cur->nodeTab, cur->nodeNr, cur->nodeMax * 2);
 	if (temp == NULL)
 	    return(-1);
 	cur->nodeTab = temp;
@@ -3073,8 +3105,7 @@ xmlXPathNodeSetMerge(xmlNodeSetPtr val1, xmlNodeSetPtr val2) {
 
             if (val1->nodeMax >= XPATH_MAX_NODESET_LENGTH)
                 goto error;
-	    temp = (xmlNodePtr *) xmlRealloc(val1->nodeTab, val1->nodeMax * 2 *
-					     sizeof(xmlNodePtr));
+	    temp = xmlXPathReallocNodeTab(val1->nodeTab, val1->nodeNr, val1->nodeMax * 2);
 	    if (temp == NULL)
 		goto error;
 	    val1->nodeTab = temp;
@@ -3159,8 +3190,8 @@ xmlXPathNodeSetMergeAndClear(xmlNodeSetPtr set1, xmlNodeSetPtr set2)
 
                 if (set1->nodeMax >= XPATH_MAX_NODESET_LENGTH)
                     goto error;
-		temp = (xmlNodePtr *) xmlRealloc(
-		    set1->nodeTab, set1->nodeMax * 2 * sizeof(xmlNodePtr));
+		temp = xmlXPathReallocNodeTab(
+		    set1->nodeTab, set1->nodeNr, set1->nodeMax * 2);
 		if (temp == NULL)
 		    goto error;
 		set1->nodeTab = temp;
@@ -3214,8 +3245,8 @@ xmlXPathNodeSetMergeAndClearNoDupls(xmlNodeSetPtr set1, xmlNodeSetPtr set2)
 
                 if (set1->nodeMax >= XPATH_MAX_NODESET_LENGTH)
                     goto error;
-		temp = (xmlNodePtr *) xmlRealloc(
-		    set1->nodeTab, set1->nodeMax * 2 * sizeof(xmlNodePtr));
+		temp = xmlXPathReallocNodeTab(
+		    set1->nodeTab, set1->nodeNr, set1->nodeMax * 2);
 		if (temp == NULL)
 		    goto error;
 		set1->nodeTab = temp;
@@ -10572,8 +10603,7 @@ xmlXPathNodeSetFilter(xmlXPathParserContextPtr ctxt,
 
         if (nodeMax < XML_NODESET_DEFAULT)
             nodeMax = XML_NODESET_DEFAULT;
-        tmp = (xmlNodePtr *) xmlRealloc(set->nodeTab,
-                nodeMax * sizeof(xmlNodePtr));
+        tmp = xmlXPathReallocNodeTab(set->nodeTab, set->nodeNr, nodeMax);
         if (tmp == NULL) {
             xmlXPathPErrMemory(ctxt);
         } else {
@@ -10690,8 +10720,7 @@ xmlXPathLocationSetFilter(xmlXPathParserContextPtr ctxt,
 
         if (locMax < XML_NODESET_DEFAULT)
             locMax = XML_NODESET_DEFAULT;
-        tmp = (xmlXPathObjectPtr *) xmlRealloc(locset->locTab,
-                locMax * sizeof(xmlXPathObjectPtr));
+        tmp = xmlXPathReallocObjTab(locset->locTab, locset->locNr, locMax);
         if (tmp == NULL) {
             xmlXPathPErrMemory(ctxt);
         } else {

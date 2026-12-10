@@ -181,7 +181,11 @@ static unsigned xmlMainThreadRngState[2];
  *
  * The variable holding the libxml free() implementation
  */
-xmlFreeFunc xmlFree = free;
+static void *xmlStdMalloc(size_t sz) { return malloc(sz); }
+static void *xmlStdRealloc(void *ptr, size_t sz) { return realloc(ptr, sz); }
+static void xmlStdFree(void *ptr) { free(ptr); }
+
+xmlFreeFunc xmlFree = xmlStdFree;
 /**
  * xmlMalloc:
  * @size:  the size requested in bytes
@@ -190,7 +194,7 @@ xmlFreeFunc xmlFree = free;
  *
  * Returns a pointer to the newly allocated block or NULL in case of error
  */
-xmlMallocFunc xmlMalloc = malloc;
+xmlMallocFunc xmlMalloc = xmlStdMalloc;
 /**
  * xmlMallocAtomic:
  * @size:  the size requested in bytes
@@ -201,7 +205,7 @@ xmlMallocFunc xmlMalloc = malloc;
  *
  * Returns a pointer to the newly allocated block or NULL in case of error
  */
-xmlMallocFunc xmlMallocAtomic = malloc;
+xmlMallocFunc xmlMallocAtomic = xmlStdMalloc;
 /**
  * xmlRealloc:
  * @mem: an already allocated block of memory
@@ -211,7 +215,7 @@ xmlMallocFunc xmlMallocAtomic = malloc;
  *
  * Returns a pointer to the newly reallocated block or NULL in case of error
  */
-xmlReallocFunc xmlRealloc = realloc;
+xmlReallocFunc xmlRealloc = xmlStdRealloc;
 /**
  * xmlPosixStrdup
  * @cur:  the input char *
@@ -769,10 +773,10 @@ xmlInitGlobalState(xmlGlobalStatePtr gs) {
     gs->gs_xmlDoValidityCheckingDefaultValue =
          xmlDoValidityCheckingDefaultValueThrDef;
 #ifdef LIBXML_THREAD_ALLOC_ENABLED
-    gs->gs_xmlFree = free;
-    gs->gs_xmlMalloc = malloc;
-    gs->gs_xmlMallocAtomic = malloc;
-    gs->gs_xmlRealloc = realloc;
+    gs->gs_xmlFree = xmlStdFree;
+    gs->gs_xmlMalloc = xmlStdMalloc;
+    gs->gs_xmlMallocAtomic = xmlStdMalloc;
+    gs->gs_xmlRealloc = xmlStdRealloc;
     gs->gs_xmlMemStrdup = xmlPosixStrdup;
 #endif
     gs->gs_xmlGetWarningsDefaultValue = xmlGetWarningsDefaultValueThrDef;

@@ -273,6 +273,7 @@ struct _xmlParserCtxt {
     int                nsMax;         /* the size of the arrays */
     const xmlChar *   *nsTab;         /* the array of prefix/namespace name */
     unsigned          *attallocs;     /* which attribute were allocated */
+    ptrdiff_t         *attmeta;       /* typed integer scratch per attr (nsIndex, valOff, valEndOff) */
     xmlStartTag       *pushTab;       /* array of data for push */
     xmlHashTablePtr    attsDefault;   /* defaulted attributes if any */
     xmlHashTablePtr    attsSpecial;   /* non-CDATA attributes if any */

@@ -1902,6 +1902,7 @@ static int
 xmlCtxtGrowAttrs(xmlParserCtxtPtr ctxt, int nr) {
     const xmlChar **atts;
     unsigned *attallocs;
+    ptrdiff_t *attmeta;
     int maxatts;
 
     if (nr + 5 > ctxt->maxatts) {
@@ -1915,11 +1916,22 @@ xmlCtxtGrowAttrs(xmlParserCtxtPtr ctxt, int nr) {
             xmlFree(atts);
             goto mem_error;
         }
-        if (ctxt->maxatts > 0)
-            memcpy(atts, ctxt->atts, ctxt->maxatts * sizeof(const xmlChar *));
+	attmeta = xmlRealloc(ctxt->attmeta,
+                             (maxatts / 5) * 3 * sizeof(attmeta[0]));
+	if (attmeta == NULL) {
+            xmlFree(atts);
+            ctxt->attallocs = attallocs;
+            goto mem_error;
+        }
+        if (ctxt->maxatts > 0) {
+            int ia;
+            for (ia = 0; ia < ctxt->maxatts; ia++)
+                atts[ia] = ctxt->atts[ia];
+        }
         xmlFree(ctxt->atts);
 	ctxt->atts = atts;
 	ctxt->attallocs = attallocs;
+	ctxt->attmeta = attmeta;
 	ctxt->maxatts = maxatts;
     }
     return(ctxt->maxatts);
@@ -9193,11 +9205,13 @@ xmlParseStartTag2(xmlParserCtxtPtr ctxt, const xmlChar **pref,
                 maxatts = ctxt->maxatts;
                 atts = ctxt->atts;
             }
-            ctxt->attallocs[nratts++] = (hattname.hashValue & 0x7FFFFFFF) |
-                                        ((unsigned) alloc << 31);
+            int attIdx = nratts++;
+            ctxt->attallocs[attIdx] = (hattname.hashValue & 0x7FFFFFFF) |
+                                      ((unsigned) alloc << 31);
             atts[nbatts++] = attname;
             atts[nbatts++] = aprefix;
-            atts[nbatts++] = (const xmlChar *) (size_t) haprefix.hashValue;
+            ctxt->attmeta[attIdx * 3 + 0] = (ptrdiff_t) haprefix.hashValue;
+            atts[nbatts++] = NULL;
             if (alloc) {
                 atts[nbatts++] = attvalue;
                 attvalue += len;
@@ -9208,9 +9222,11 @@ xmlParseStartTag2(xmlParserCtxtPtr ctxt, const xmlChar **pref,
                  * reallocated. Store differences to input->base instead.
                  * The pointers will be reconstructed later.
                  */
-                atts[nbatts++] = (void *) (attvalue - BASE_PTR);
+                ctxt->attmeta[attIdx * 3 + 1] = attvalue - BASE_PTR;
+                atts[nbatts++] = NULL;
                 attvalue += len;
-                atts[nbatts++] = (void *) (attvalue - BASE_PTR);
+                ctxt->attmeta[attIdx * 3 + 2] = attvalue - BASE_PTR;
+                atts[nbatts++] = NULL;
             }
             /*
              * tag if some deallocation is needed
@@ -9284,7 +9300,7 @@ next_attr:
             nsIndex = NS_INDEX_XML;
         } else {
             haprefix.name = aprefix;
-            haprefix.hashValue = (size_t) atts[i+2];
+            haprefix.hashValue = (size_t) ctxt->attmeta[(i / 5) * 3 + 0];
             nsIndex = xmlParserNsLookup(ctxt, &haprefix, NULL);
 
 	    if ((nsIndex == INT_MAX) || (nsIndex < ctxt->nsdb->minNsIndex)) {
@@ -9295,7 +9311,7 @@ next_attr:
             }
         }
 
-        atts[i+2] = (const xmlChar *) (ptrdiff_t) nsIndex;
+        ctxt->attmeta[(i / 5) * 3 + 0] = (ptrdiff_t) nsIndex;
     }
 
     /*
@@ -9333,7 +9349,7 @@ next_attr:
 
             attname = atts[i];
             aprefix = atts[i+1];
-            nsIndex = (ptrdiff_t) atts[i+2];
+            nsIndex = ctxt->attmeta[j * 3 + 0];
             /* Hash values always have bit 31 set, see dict.c */
             nameHashValue = ctxt->attallocs[j] | 0x80000000;
 
@@ -9459,7 +9475,8 @@ next_attr:
 
                 atts[nbatts++] = attname;
                 atts[nbatts++] = aprefix;
-                atts[nbatts++] = (const xmlChar *) (ptrdiff_t) nsIndex;
+                ctxt->attmeta[(nbatts / 5) * 3 + 0] = (ptrdiff_t) nsIndex;
+                atts[nbatts++] = NULL;
                 atts[nbatts++] = attr->value.name;
                 atts[nbatts++] = attr->valueEnd;
                 if ((ctxt->standalone == 1) && (attr->external != 0)) {
@@ -9515,7 +9532,7 @@ next_attr:
      */
     for (i = 0, j = 0; i < nbatts; i += 5, j++) {
         /* namespace URI */
-        nsIndex = (ptrdiff_t) atts[i+2];
+        nsIndex = ctxt->attmeta[j * 3 + 0];
         if (nsIndex == INT_MAX)
             atts[i+2] = NULL;
         else if (nsIndex == INT_MAX - 1)
@@ -9524,8 +9541,8 @@ next_attr:
             atts[i+2] = ctxt->nsTab[nsIndex * 2 + 1];
 
         if ((j < nratts) && (ctxt->attallocs[j] & 0x80000000) == 0) {
-            atts[i+3] = BASE_PTR + (ptrdiff_t) atts[i+3];  /* value */
-            atts[i+4] = BASE_PTR + (ptrdiff_t) atts[i+4];  /* valuend */
+            atts[i+3] = BASE_PTR + ctxt->attmeta[j * 3 + 1];  /* value */
+            atts[i+4] = BASE_PTR + ctxt->attmeta[j * 3 + 2];  /* valuend */
         }
     }
 
